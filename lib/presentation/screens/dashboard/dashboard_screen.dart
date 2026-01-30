@@ -1,16 +1,22 @@
+// lib/presentation/screens/dashboard/dashboard_screen.dart
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:go_router/go_router.dart';
 import 'package:finpulse/core/theme/theme_provider.dart';
 import 'package:finpulse/providers/transaction_provider.dart';
+import 'package:finpulse/providers/budget_provider.dart';
 import 'package:finpulse/presentation/widgets/animated_counter.dart';
 import 'package:finpulse/core/theme/app_theme.dart';
 import 'package:finpulse/core/utils/format_utils.dart';
 import 'package:finpulse/core/constants/app_constants.dart';
+import 'package:finpulse/core/constants/app_strings.dart';
 import 'package:finpulse/data/models/transaction.dart';
 import 'package:finpulse/presentation/screens/dashboard/widgets/add_transaction_sheet.dart';
 import 'package:finpulse/presentation/screens/dashboard/widgets/spending_chart.dart';
-import 'dart:ui';
+import 'package:finpulse/presentation/screens/dashboard/widgets/budget_progress_card.dart';
+import 'package:finpulse/presentation/screens/dashboard/widgets/insights_section.dart';
+import 'package:finpulse/domain/services/insights_service.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -47,6 +53,7 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
   Future<void> _handleRefresh() async {
     _refreshController.repeat();
     await context.read<TransactionProvider>().loadTransactions();
+    await context.read<BudgetProvider>().loadBudgets();
     _refreshController.reset();
   }
 
@@ -67,6 +74,38 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
                   _buildEnhancedBalanceCard(context),
                   const SizedBox(height: 20),
                   _buildStatsRow(context),
+                  Consumer2<BudgetProvider, TransactionProvider>(
+                    builder: (context, budgetProvider, txProvider, _) {
+                      final budgets = budgetProvider.currentMonthBudgets;
+                      if (budgets.isEmpty) return const SizedBox.shrink();
+
+                      return Column(
+                        children: [
+                          const SizedBox(height: 24),
+                          _buildBudgetsSection(budgets, txProvider),
+                        ],
+                      );
+                    },
+                  ),
+                  Consumer2<BudgetProvider, TransactionProvider>(
+                    builder: (context, budgetProvider, txProvider, _) {
+                      final budgets = budgetProvider.currentMonthBudgets;
+                      final budgetMap = {for (var b in budgets) b.categoryId: b.limit};
+                      final insights = InsightsService().generateInsights(
+                        txProvider.transactions,
+                        budgetMap,
+                      );
+
+                      if (insights.isEmpty) return const SizedBox.shrink();
+
+                      return Column(
+                        children: [
+                          const SizedBox(height: 24),
+                          InsightsSection(insights: insights),
+                        ],
+                      );
+                    },
+                  ),
                   const SizedBox(height: 24),
                   _buildEnhancedQuickActions(context),
                   const SizedBox(height: 24),
@@ -103,7 +142,7 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
               borderRadius: BorderRadius.circular(16),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.06),
+                  color: Theme.of(context).shadowColor.withOpacity(0.1),
                   blurRadius: 10,
                   offset: const Offset(0, 4),
                 ),
@@ -130,6 +169,8 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
   }
 
   Widget _buildEnhancedAppBar(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return SliverAppBar(
       expandedHeight: 100,
       floating: true,
@@ -143,7 +184,12 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: [
+              colors: isDark
+                  ? [
+                Theme.of(context).scaffoldBackgroundColor,
+                Theme.of(context).scaffoldBackgroundColor.withOpacity(0.95),
+              ]
+                  : [
                 const Color(0xFFF5F7FA),
                 const Color(0xFFFFFFFF).withOpacity(0.8),
               ],
@@ -165,10 +211,10 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
                         Row(
                           children: [
                             Text(
-                              'Welcome back',
+                              AppStrings.welcomeBack,
                               style: TextStyle(
                                 fontSize: 13,
-                                color: AppTheme.textSecondary,
+                                color: Theme.of(context).textTheme.bodyMedium!.color,
                                 fontWeight: FontWeight.w500,
                               ),
                             ),
@@ -186,13 +232,13 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
                               ),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
-                                children: [
+                                children: const [
                                   Icon(
                                     Icons.check_circle,
                                     size: 10,
                                     color: AppTheme.primaryGreen,
                                   ),
-                                  const SizedBox(width: 4),
+                                  SizedBox(width: 4),
                                   Text(
                                     'Active',
                                     style: TextStyle(
@@ -213,7 +259,7 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 28,
-                            color: AppTheme.textPrimary,
+                            color: Theme.of(context).textTheme.bodyLarge!.color,
                             fontWeight: FontWeight.w800,
                             letterSpacing: -0.5,
                             height: 1.1,
@@ -258,11 +304,11 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
         width: 48,
         height: 48,
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: Theme.of(context).cardColor,
           borderRadius: BorderRadius.circular(16),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.05),
+              color: Theme.of(context).shadowColor.withOpacity(0.08),
               blurRadius: 10,
               offset: const Offset(0, 4),
             ),
@@ -273,7 +319,7 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
           children: [
             Icon(
               icon,
-              color: AppTheme.textPrimary,
+              color: Theme.of(context).iconTheme.color,
               size: 24,
             ),
             if (hasNotification)
@@ -286,7 +332,10 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
                   decoration: BoxDecoration(
                     color: const Color(0xFFFF6B6B),
                     shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white, width: 1.5),
+                    border: Border.all(
+                      color: Theme.of(context).cardColor,
+                      width: 1.5,
+                    ),
                   ),
                 ),
               ),
@@ -346,13 +395,13 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
-                          children: [
+                          children: const [
                             Icon(
                               Icons.calendar_today_rounded,
                               size: 14,
                               color: Colors.white,
                             ),
-                            const SizedBox(width: 8),
+                            SizedBox(width: 8),
                             Text(
                               'This Month',
                               style: TextStyle(
@@ -384,7 +433,7 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
                   ),
                   const SizedBox(height: 28),
                   Text(
-                    'Total Balance',
+                    AppStrings.totalBalance,
                     style: TextStyle(
                       color: Colors.white.withOpacity(0.85),
                       fontSize: 15,
@@ -407,10 +456,10 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
                         height: 1.1,
                       ),
                     )
-                        : Text(
+                        : const Text(
                       '••••••',
-                      key: const ValueKey('hidden'),
-                      style: const TextStyle(
+                      key: ValueKey('hidden'),
+                      style: TextStyle(
                         color: Colors.white,
                         fontSize: 46,
                         fontWeight: FontWeight.w900,
@@ -425,7 +474,7 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
                       Expanded(
                         child: _buildEnhancedBalanceChip(
                           icon: Icons.arrow_downward_rounded,
-                          label: 'Income',
+                          label: AppStrings.income,
                           value: _isBalanceVisible ? provider.totalIncome : 0,
                           isPositive: true,
                           isVisible: _isBalanceVisible,
@@ -435,7 +484,7 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
                       Expanded(
                         child: _buildEnhancedBalanceChip(
                           icon: Icons.arrow_upward_rounded,
-                          label: 'Expenses',
+                          label: AppStrings.expenses,
                           value: _isBalanceVisible ? provider.totalExpense : 0,
                           isPositive: false,
                           isVisible: _isBalanceVisible,
@@ -532,7 +581,7 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
             children: [
               Expanded(
                 child: _buildStatCard(
-                  label: 'Savings',
+                  label: AppStrings.savings,
                   value: FormatUtils.formatCurrency(savings),
                   icon: Icons.savings_outlined,
                   color: const Color(0xFF4CAF50),
@@ -542,7 +591,7 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
               const SizedBox(width: 12),
               Expanded(
                 child: _buildStatCard(
-                  label: 'Save Rate',
+                  label: AppStrings.saveRate,
                   value: '${savingsRate.toStringAsFixed(1)}%',
                   icon: Icons.trending_up_rounded,
                   color: const Color(0xFF2196F3),
@@ -566,11 +615,11 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: Theme.of(context).cardColor,
         borderRadius: BorderRadius.circular(18),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.04),
+            color: Theme.of(context).shadowColor.withOpacity(0.08),
             blurRadius: 12,
             offset: const Offset(0, 4),
           ),
@@ -606,20 +655,92 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
             label,
             style: TextStyle(
               fontSize: 11,
-              color: AppTheme.textSecondary,
+              color: Theme.of(context).textTheme.bodyMedium!.color,
               fontWeight: FontWeight.w600,
             ),
           ),
           const SizedBox(height: 4),
           Text(
             value,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.w800,
-              color: AppTheme.textPrimary,
+              color: Theme.of(context).textTheme.bodyLarge!.color,
               letterSpacing: -0.3,
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  // lib/presentation/screens/dashboard/dashboard_screen.dart
+// MODIFY _buildBudgetsSection method - ADD BUTTON AT THE END
+
+  Widget _buildBudgetsSection(List budgets, TransactionProvider provider) {
+    final spending = provider.categorySpending;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Budget Overview',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: Theme.of(context).textTheme.bodyLarge!.color,
+                  letterSpacing: -0.3,
+                ),
+              ),
+              // ADD THIS BUTTON:
+              GestureDetector(
+                onTap: () => context.go('/budget-setup'),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: AppTheme.primaryGreen.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: const [
+                      Icon(
+                        Icons.settings_outlined,
+                        size: 16,
+                        color: AppTheme.primaryGreen,
+                      ),
+                      SizedBox(width: 6),
+                      Text(
+                        'Manage',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.primaryGreen,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          ...budgets.map((budget) {
+            final spent = spending[budget.categoryId] ?? 0.0;
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: BudgetProgressCard(
+                categoryId: budget.categoryId,
+                spent: spent,
+                limit: budget.limit,
+              ),
+            );
+          }),
         ],
       ),
     );
@@ -631,12 +752,12 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Quick Actions',
+          Text(
+            AppStrings.quickActions,
             style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.w700,
-              color: AppTheme.textPrimary,
+              color: Theme.of(context).textTheme.bodyLarge!.color,
               letterSpacing: -0.3,
             ),
           ),
@@ -647,7 +768,7 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
                 child: _buildEnhancedActionCard(
                   context: context,
                   icon: Icons.swap_horiz_rounded,
-                  title: 'Transactions',
+                  title: AppStrings.transactions,
                   subtitle: '${context.watch<TransactionProvider>().transactions.length} total',
                   gradientColors: [
                     const Color(0xFF667EEA).withOpacity(0.15),
@@ -662,7 +783,7 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
                 child: _buildEnhancedActionCard(
                   context: context,
                   icon: Icons.analytics_outlined,
-                  title: 'Analytics',
+                  title: AppStrings.analytics,
                   subtitle: 'View insights',
                   gradientColors: [
                     const Color(0xFFF093FB).withOpacity(0.15),
@@ -722,6 +843,8 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
     required Color iconColor,
     required VoidCallback onTap,
   }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return GestureDetector(
       onTap: onTap,
       child: Container(
@@ -734,12 +857,14 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
           ),
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: Colors.white.withOpacity(0.6),
+            color: isDark
+                ? Colors.white.withOpacity(0.1)
+                : Colors.white.withOpacity(0.6),
             width: 1.5,
           ),
           boxShadow: [
             BoxShadow(
-              color: iconColor.withOpacity(0.15),
+              color: iconColor.withOpacity(isDark ? 0.1 : 0.15),
               blurRadius: 20,
               offset: const Offset(0, 8),
             ),
@@ -751,7 +876,9 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: isDark
+                    ? Theme.of(context).cardColor
+                    : Colors.white,
                 borderRadius: BorderRadius.circular(14),
                 boxShadow: [
                   BoxShadow(
@@ -770,8 +897,8 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
             const SizedBox(height: 16),
             Text(
               title,
-              style: const TextStyle(
-                color: AppTheme.textPrimary,
+              style: TextStyle(
+                color: Theme.of(context).textTheme.bodyLarge!.color,
                 fontSize: 15,
                 fontWeight: FontWeight.w700,
               ),
@@ -780,7 +907,7 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
             Text(
               subtitle,
               style: TextStyle(
-                color: AppTheme.textSecondary,
+                color: Theme.of(context).textTheme.bodyMedium!.color,
                 fontSize: 12,
                 fontWeight: FontWeight.w500,
               ),
@@ -803,11 +930,11 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
       child: Container(
         padding: const EdgeInsets.all(24),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: Theme.of(context).cardColor,
           borderRadius: BorderRadius.circular(24),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.06),
+              color: Theme.of(context).shadowColor.withOpacity(0.1),
               blurRadius: 24,
               offset: const Offset(0, 8),
             ),
@@ -822,12 +949,12 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Spending Overview',
+                    Text(
+                      AppStrings.spendingOverview,
                       style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w700,
-                        color: AppTheme.textPrimary,
+                        color: Theme.of(context).textTheme.bodyLarge!.color,
                         letterSpacing: -0.3,
                       ),
                     ),
@@ -836,7 +963,7 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
                       'Top categories this month',
                       style: TextStyle(
                         fontSize: 12,
-                        color: AppTheme.textSecondary,
+                        color: Theme.of(context).textTheme.bodyMedium!.color,
                         fontWeight: FontWeight.w500,
                       ),
                     ),
@@ -892,12 +1019,12 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
-                    'Recent Activity',
+                  Text(
+                    AppStrings.recentActivity,
                     style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w700,
-                      color: AppTheme.textPrimary,
+                      color: Theme.of(context).textTheme.bodyLarge!.color,
                       letterSpacing: -0.3,
                     ),
                   ),
@@ -912,7 +1039,7 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
                       child: Row(
                         children: const [
                           Text(
-                            'See All',
+                            AppStrings.seeAll,
                             style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w700,
@@ -956,11 +1083,11 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: Theme.of(context).cardColor,
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.04),
+            color: Theme.of(context).shadowColor.withOpacity(0.08),
             blurRadius: 16,
             offset: const Offset(0, 4),
           ),
@@ -996,10 +1123,10 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
               children: [
                 Text(
                   transaction.note ?? category.name,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
-                    color: AppTheme.textPrimary,
+                    color: Theme.of(context).textTheme.bodyLarge!.color,
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -1010,14 +1137,14 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
                     Icon(
                       Icons.access_time_rounded,
                       size: 12,
-                      color: AppTheme.textTertiary,
+                      color: Theme.of(context).textTheme.bodyMedium!.color?.withOpacity(0.7),
                     ),
                     const SizedBox(width: 4),
                     Text(
                       FormatUtils.formatDate(transaction.date),
                       style: TextStyle(
                         fontSize: 12,
-                        color: AppTheme.textTertiary,
+                        color: Theme.of(context).textTheme.bodyMedium!.color?.withOpacity(0.7),
                         fontWeight: FontWeight.w500,
                       ),
                     ),
@@ -1049,6 +1176,8 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
   }
 
   Widget _buildFinancialTips(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 24),
       child: Container(
@@ -1057,14 +1186,19 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [
+            colors: isDark
+                ? [
+              const Color(0xFFFFB74D).withOpacity(0.15),
+              const Color(0xFFFF9800).withOpacity(0.08),
+            ]
+                : [
               const Color(0xFFFFF3E0).withOpacity(0.8),
               const Color(0xFFFFE0B2).withOpacity(0.6),
             ],
           ),
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: const Color(0xFFFFB74D).withOpacity(0.3),
+            color: const Color(0xFFFFB74D).withOpacity(isDark ? 0.2 : 0.3),
             width: 1.5,
           ),
         ),
@@ -1100,7 +1234,7 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
                     'Track daily expenses to save up to 20% more!',
                     style: TextStyle(
                       fontSize: 12,
-                      color: AppTheme.textSecondary,
+                      color: Theme.of(context).textTheme.bodyMedium!.color,
                       fontWeight: FontWeight.w500,
                       height: 1.4,
                     ),
@@ -1120,11 +1254,11 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
       child: Container(
         padding: const EdgeInsets.all(40),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: Theme.of(context).cardColor,
           borderRadius: BorderRadius.circular(28),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.04),
+              color: Theme.of(context).shadowColor.withOpacity(0.08),
               blurRadius: 20,
               offset: const Offset(0, 8),
             ),
@@ -1154,12 +1288,12 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
               ),
             ),
             const SizedBox(height: 28),
-            const Text(
+            Text(
               'No transactions yet',
               style: TextStyle(
                 fontSize: 22,
                 fontWeight: FontWeight.w800,
-                color: AppTheme.textPrimary,
+                color: Theme.of(context).textTheme.bodyLarge!.color,
               ),
             ),
             const SizedBox(height: 10),
@@ -1167,7 +1301,7 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
               'Start tracking your finances by\nadding your first transaction',
               style: TextStyle(
                 fontSize: 14,
-                color: AppTheme.textSecondary,
+                color: Theme.of(context).textTheme.bodyMedium!.color,
                 height: 1.6,
                 fontWeight: FontWeight.w500,
               ),
@@ -1177,7 +1311,7 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
             ElevatedButton.icon(
               onPressed: () => _showAddTransactionSheet(context),
               icon: const Icon(Icons.add_rounded, size: 22),
-              label: const Text('Add Transaction'),
+              label: Text(AppStrings.addTransaction),
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppTheme.primaryGreen,
                 foregroundColor: Colors.white,
@@ -1234,12 +1368,12 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
                     padding: const EdgeInsets.symmetric(horizontal: 36, vertical: 20),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
-                      children: const [
-                        Icon(Icons.add_rounded, color: Colors.white, size: 26),
-                        SizedBox(width: 12),
+                      children: [
+                        const Icon(Icons.add_rounded, color: Colors.white, size: 26),
+                        const SizedBox(width: 12),
                         Text(
-                          'Add Transaction',
-                          style: TextStyle(
+                          AppStrings.addTransaction,
+                          style: const TextStyle(
                             color: Colors.white,
                             fontSize: 17,
                             fontWeight: FontWeight.w800,
@@ -1271,15 +1405,21 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
+        backgroundColor: Theme.of(context).cardColor,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text('Search Transactions'),
+        title: Text(
+          'Search Transactions',
+          style: TextStyle(color: Theme.of(context).textTheme.bodyLarge!.color),
+        ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(
+              style: TextStyle(color: Theme.of(context).textTheme.bodyLarge!.color),
               decoration: InputDecoration(
                 hintText: 'Search by name, category...',
-                prefixIcon: const Icon(Icons.search),
+                hintStyle: TextStyle(color: Theme.of(context).textTheme.bodyMedium!.color),
+                prefixIcon: Icon(Icons.search, color: Theme.of(context).iconTheme.color),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
@@ -1301,12 +1441,16 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
+        backgroundColor: Theme.of(context).cardColor,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Row(
           children: [
-            Icon(Icons.notifications_active, color: AppTheme.primaryGreen),
+            const Icon(Icons.notifications_active, color: AppTheme.primaryGreen),
             const SizedBox(width: 12),
-            const Text('Notifications'),
+            Text(
+              'Notifications',
+              style: TextStyle(color: Theme.of(context).textTheme.bodyLarge!.color),
+            ),
           ],
         ),
         content: Column(
@@ -1355,9 +1499,10 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
             children: [
               Text(
                 title,
-                style: const TextStyle(
+                style: TextStyle(
                   fontWeight: FontWeight.w700,
                   fontSize: 14,
+                  color: Theme.of(context).textTheme.bodyLarge!.color,
                 ),
               ),
               const SizedBox(height: 4),
@@ -1365,7 +1510,7 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
                 subtitle,
                 style: TextStyle(
                   fontSize: 12,
-                  color: AppTheme.textSecondary,
+                  color: Theme.of(context).textTheme.bodyMedium!.color,
                 ),
               ),
             ],
@@ -1379,9 +1524,16 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
+        backgroundColor: Theme.of(context).cardColor,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text('Budget Management'),
-        content: const Text('Set and track your monthly budgets by category'),
+        title: Text(
+          'Budget Management',
+          style: TextStyle(color: Theme.of(context).textTheme.bodyLarge!.color),
+        ),
+        content: Text(
+          'Set and track your monthly budgets by category',
+          style: TextStyle(color: Theme.of(context).textTheme.bodyMedium!.color),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
@@ -1390,7 +1542,6 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
           ElevatedButton(
             onPressed: () {
               Navigator.pop(context);
-              // Navigate to budget screen
             },
             child: const Text('Set Budget'),
           ),
@@ -1403,14 +1554,21 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
+        backgroundColor: Theme.of(context).cardColor,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text('Financial Reports'),
+        title: Text(
+          'Financial Reports',
+          style: TextStyle(color: Theme.of(context).textTheme.bodyLarge!.color),
+        ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: Icon(Icons.picture_as_pdf, color: AppTheme.primaryGreen),
-              title: const Text('Export PDF'),
+              leading: const Icon(Icons.picture_as_pdf, color: AppTheme.primaryGreen),
+              title: Text(
+                'Export PDF',
+                style: TextStyle(color: Theme.of(context).textTheme.bodyLarge!.color),
+              ),
               onTap: () {
                 Navigator.pop(context);
                 ScaffoldMessenger.of(context).showSnackBar(
@@ -1419,8 +1577,11 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
               },
             ),
             ListTile(
-              leading: Icon(Icons.table_chart, color: AppTheme.primaryGreen),
-              title: const Text('Export Excel'),
+              leading: const Icon(Icons.table_chart, color: AppTheme.primaryGreen),
+              title: Text(
+                'Export Excel',
+                style: TextStyle(color: Theme.of(context).textTheme.bodyLarge!.color),
+              ),
               onTap: () {
                 Navigator.pop(context);
                 ScaffoldMessenger.of(context).showSnackBar(

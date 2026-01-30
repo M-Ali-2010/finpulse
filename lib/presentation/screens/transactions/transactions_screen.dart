@@ -1,3 +1,4 @@
+// lib/presentation/screens/transactions/transactions_screen.dart
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -6,8 +7,10 @@ import 'package:finpulse/data/models/transaction.dart';
 import 'package:finpulse/core/theme/app_theme.dart';
 import 'package:finpulse/core/utils/format_utils.dart';
 import 'package:finpulse/core/constants/app_constants.dart';
+import 'package:finpulse/core/constants/app_strings.dart';
 import 'package:finpulse/presentation/screens/dashboard/widgets/add_transaction_sheet.dart';
 import 'package:finpulse/presentation/screens/dashboard/dashboard_screen.dart';
+import 'package:finpulse/data/local/hive_service.dart';
 
 enum TxFilter { all, income, expense }
 
@@ -21,11 +24,28 @@ class TransactionsScreen extends StatefulWidget {
 class _TransactionsScreenState extends State<TransactionsScreen> {
   TxFilter _filter = TxFilter.all;
   String _search = '';
+  bool _showSwipeHint = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkSwipeHint();
+  }
+
+  Future<void> _checkSwipeHint() async {
+    final shown = HiveService.getSwipeHintShown();
+    if (!shown) {
+      setState(() => _showSwipeHint = true);
+      await Future.delayed(const Duration(seconds: 3));
+      setState(() => _showSwipeHint = false);
+      await HiveService.setSwipeHintShown(true);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F7FA),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         leading: Padding(
           padding: const EdgeInsets.only(left: 12),
@@ -40,30 +60,32 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
               height: 40,
               width: 40,
               decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.9),
+                color: Theme.of(context).cardColor,
                 shape: BoxShape.circle,
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withOpacity(0.05),
+                    color: Theme.of(context).shadowColor.withOpacity(0.08),
                     blurRadius: 10,
                     offset: const Offset(0, 4),
                   ),
                 ],
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.arrow_back_ios_new_rounded,
                 size: 18,
-                color: Colors.black,
+                color: Theme.of(context).iconTheme.color,
               ),
             ),
           ),
         ),
-        title: const Text('Transactions'),
+        title: Text(
+          AppStrings.transactions,
+          style: TextStyle(color: Theme.of(context).textTheme.bodyLarge!.color),
+        ),
         backgroundColor: Colors.transparent,
         elevation: 0,
-        foregroundColor: Colors.black,
-      ), // ← ВОТ ЭТОЙ СКОБКИ НЕ ХВАТАЛО
-
+        foregroundColor: Theme.of(context).textTheme.bodyLarge!.color,
+      ),
       body: Column(
         children: [
           _buildSearchAndFilters(),
@@ -110,11 +132,13 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
         children: [
           TextField(
             onChanged: (v) => setState(() => _search = v),
+            style: TextStyle(color: Theme.of(context).textTheme.bodyLarge!.color),
             decoration: InputDecoration(
-              hintText: 'Search transactions...',
-              prefixIcon: const Icon(Icons.search),
+              hintText: AppStrings.searchTransactions,
+              hintStyle: TextStyle(color: Theme.of(context).textTheme.bodyMedium!.color),
+              prefixIcon: Icon(Icons.search, color: Theme.of(context).iconTheme.color),
               filled: true,
-              fillColor: Colors.white,
+              fillColor: Theme.of(context).cardColor,
               contentPadding: const EdgeInsets.symmetric(vertical: 0),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(14),
@@ -128,10 +152,10 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
             children: TxFilter.values.map((f) {
               final selected = _filter == f;
               final label = f == TxFilter.all
-                  ? 'All'
+                  ? AppStrings.all
                   : f == TxFilter.income
-                  ? 'Income'
-                  : 'Expense';
+                  ? AppStrings.income
+                  : AppStrings.expenses;
               return Expanded(
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -141,13 +165,13 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                       duration: const Duration(milliseconds: 200),
                       padding: const EdgeInsets.symmetric(vertical: 10),
                       decoration: BoxDecoration(
-                        color: selected ? AppTheme.primaryGreen : Colors.white,
+                        color: selected ? AppTheme.primaryGreen : Theme.of(context).cardColor,
                         borderRadius: BorderRadius.circular(12),
                       ),
                       alignment: Alignment.center,
                       child: Text(label,
                           style: TextStyle(
-                              color: selected ? Colors.white : Colors.black,
+                              color: selected ? Colors.white : Theme.of(context).textTheme.bodyLarge!.color,
                               fontWeight: FontWeight.w600)),
                     ),
                   ),
@@ -165,83 +189,121 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     final category = AppConstants.getCategoryById(t.category);
     final isExpense = t.type == TransactionType.expense;
 
-    return Dismissible(
-      key: ValueKey(t.id),
-      direction: DismissDirection.endToStart,
-      background: Container(
-        margin: const EdgeInsets.only(bottom: 12),
-        decoration: BoxDecoration(
-          color: AppTheme.errorRed,
-          borderRadius: BorderRadius.circular(16),
-        ),
-        alignment: Alignment.centerRight,
-        padding: const EdgeInsets.only(right: 20),
-        child: const Icon(Icons.delete, color: Colors.white),
-      ),
-      confirmDismiss: (_) async => true,
-      onDismissed: (_) async {
-        final deleted = t;
-        await provider.deleteTransaction(t.id);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Text('Deleted'),
-            action: SnackBarAction(
-              label: 'UNDO',
-              onPressed: () => provider.addTransaction(deleted),
+    return Stack(
+      children: [
+        Dismissible(
+          key: ValueKey(t.id),
+          direction: DismissDirection.endToStart,
+          background: Container(
+            margin: const EdgeInsets.only(bottom: 12),
+            decoration: BoxDecoration(
+              color: AppTheme.errorRed,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            alignment: Alignment.centerRight,
+            padding: const EdgeInsets.only(right: 20),
+            child: const Icon(Icons.delete, color: Colors.white),
+          ),
+          confirmDismiss: (_) async => true,
+          onDismissed: (_) async {
+            final deleted = t;
+            await provider.deleteTransaction(t.id);
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(AppStrings.transactionDeleted),
+                  action: SnackBarAction(
+                    label: 'UNDO',
+                    onPressed: () => provider.addTransaction(deleted),
+                  ),
+                ),
+              );
+            }
+          },
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 250),
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Theme.of(context).cardColor,
+              borderRadius: BorderRadius.circular(16),
+              boxShadow: [
+                BoxShadow(
+                    color: Theme.of(context).shadowColor.withOpacity(0.08),
+                    blurRadius: 10,
+                    offset: const Offset(0, 4))
+              ],
+            ),
+            child: Row(
+              children: [
+                CircleAvatar(
+                  radius: 24,
+                  backgroundColor: Color(category.color).withOpacity(0.15),
+                  child: Text(category.icon, style: const TextStyle(fontSize: 22)),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(t.note ?? category.name,
+                          style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 15,
+                              color: Theme.of(context).textTheme.bodyLarge!.color)),
+                      const SizedBox(height: 4),
+                      Text(category.name,
+                          style: TextStyle(
+                              fontSize: 12,
+                              color: Theme.of(context).textTheme.bodyMedium!.color)),
+                    ],
+                  ),
+                ),
+                Text(
+                  '${isExpense ? '-' : '+'}${FormatUtils.formatCurrency(t.amount)}',
+                  style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color:
+                      isExpense ? AppTheme.errorRed : AppTheme.incomeGreen),
+                )
+              ],
             ),
           ),
-        );
-      },
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 250),
-        margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          boxShadow: [
-            BoxShadow(
-                color: Colors.black.withOpacity(0.04),
-                blurRadius: 10,
-                offset: const Offset(0, 4))
-          ],
         ),
-        child: Row(
-          children: [
-            CircleAvatar(
-              radius: 24,
-              backgroundColor: Color(category.color).withOpacity(0.15),
-              child: Text(category.icon, style: const TextStyle(fontSize: 22)),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(t.note ?? category.name,
-                      style: const TextStyle(
-                          fontWeight: FontWeight.w600, fontSize: 15)),
-                  const SizedBox(height: 4),
-                  Text(category.name,
+        if (_showSwipeHint)
+          Positioned(
+            right: 16,
+            top: 0,
+            bottom: 12,
+            child: Center(
+              child: AnimatedOpacity(
+                opacity: _showSwipeHint ? 1.0 : 0.0,
+                duration: const Duration(milliseconds: 500),
+                child: Row(
+                  children: [
+                    Icon(Icons.swipe_left, color: Colors.grey.shade600, size: 20),
+                    const SizedBox(width: 4),
+                    Text(
+                      'Swipe to delete',
                       style: TextStyle(
-                          fontSize: 12, color: AppTheme.textSecondary)),
-                ],
+                        color: Colors.grey.shade600,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
-            Text(
-              '${isExpense ? '-' : '+'}${FormatUtils.formatCurrency(t.amount)}',
-              style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color:
-                  isExpense ? AppTheme.errorRed : AppTheme.incomeGreen),
-            )
-          ],
-        ),
-      ),
+          ),
+      ],
     );
   }
 
-  Widget _buildEmptyState() => const Center(
-    child: Text('No transactions found'),
+  Widget _buildEmptyState() => Center(
+    child: Text(
+      AppStrings.noTransactionsFound,
+      style: TextStyle(color: Theme.of(context).textTheme.bodyMedium!.color),
+    ),
   );
 }

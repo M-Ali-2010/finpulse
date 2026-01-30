@@ -68,6 +68,8 @@ class _AddTransactionSheetState extends State<AddTransactionSheet>
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return AnimatedBuilder(
       animation: _animationController,
       builder: (context, child) {
@@ -80,9 +82,9 @@ class _AddTransactionSheetState extends State<AddTransactionSheet>
         );
       },
       child: Container(
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
+        decoration: BoxDecoration(
+          color: Theme.of(context).cardColor,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
         ),
         child: Padding(
           padding: EdgeInsets.only(
@@ -98,7 +100,7 @@ class _AddTransactionSheetState extends State<AddTransactionSheet>
                   width: 48,
                   height: 5,
                   decoration: BoxDecoration(
-                    color: AppTheme.textTertiary.withOpacity(0.2),
+                    color: Theme.of(context).textTheme.bodyMedium!.color!.withOpacity(0.2),
                     borderRadius: BorderRadius.circular(3),
                   ),
                 ),
@@ -110,10 +112,10 @@ class _AddTransactionSheetState extends State<AddTransactionSheet>
                     children: [
                       Text(
                         widget.transaction == null ? 'Add Transaction' : 'Edit Transaction',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 24,
                           fontWeight: FontWeight.w800,
-                          color: AppTheme.textPrimary,
+                          color: Theme.of(context).textTheme.bodyLarge!.color,
                           letterSpacing: -0.5,
                         ),
                       ),
@@ -123,12 +125,15 @@ class _AddTransactionSheetState extends State<AddTransactionSheet>
                           width: 40,
                           height: 40,
                           decoration: BoxDecoration(
-                            color: AppTheme.backgroundLight,
+                            color: isDark
+                                ? Colors.white.withOpacity(0.1)
+                                : const Color(0xFFF5F7FA),
                             borderRadius: BorderRadius.circular(12),
                           ),
-                          child: const Icon(
+                          child: Icon(
                             Icons.close_rounded,
                             size: 20,
+                            color: Theme.of(context).iconTheme.color,
                           ),
                         ),
                       ),
@@ -177,10 +182,10 @@ class _AddTransactionSheetState extends State<AddTransactionSheet>
   Widget _buildSectionLabel(String label) {
     return Text(
       label,
-      style: const TextStyle(
+      style: TextStyle(
         fontSize: 13,
         fontWeight: FontWeight.w600,
-        color: AppTheme.textSecondary,
+        color: Theme.of(context).textTheme.bodyMedium!.color,
         letterSpacing: 0.3,
       ),
     );
@@ -215,6 +220,7 @@ class _AddTransactionSheetState extends State<AddTransactionSheet>
   }) {
     final isSelected = _type == type;
     final color = type == TransactionType.expense ? AppTheme.errorRed : AppTheme.incomeGreen;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return GestureDetector(
       onTap: () {
@@ -238,7 +244,11 @@ class _AddTransactionSheetState extends State<AddTransactionSheet>
             ],
           )
               : null,
-          color: isSelected ? null : AppTheme.backgroundLight,
+          color: isSelected
+              ? null
+              : isDark
+              ? Colors.white.withOpacity(0.05)
+              : const Color(0xFFF5F7FA),
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
             color: isSelected ? color : Colors.transparent,
@@ -259,14 +269,14 @@ class _AddTransactionSheetState extends State<AddTransactionSheet>
           children: [
             Icon(
               icon,
-              color: isSelected ? color : AppTheme.textSecondary,
+              color: isSelected ? color : Theme.of(context).textTheme.bodyMedium!.color,
               size: 22,
             ),
             const SizedBox(width: 10),
             Text(
               label,
               style: TextStyle(
-                color: isSelected ? color : AppTheme.textSecondary,
+                color: isSelected ? color : Theme.of(context).textTheme.bodyMedium!.color,
                 fontSize: 15,
                 fontWeight: FontWeight.w700,
               ),
@@ -278,27 +288,37 @@ class _AddTransactionSheetState extends State<AddTransactionSheet>
   }
 
   Widget _buildAmountField() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final amount = double.tryParse(_amountController.text);
+    final isValid = amount != null && amount > 0;
+    final showValidation = _amountController.text.isNotEmpty;
+
     return Container(
       decoration: BoxDecoration(
-        color: AppTheme.backgroundLight,
+        color: isDark
+            ? Colors.white.withOpacity(0.05)
+            : const Color(0xFFF5F7FA),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: const Color(0xFFE5E7EB),
-          width: 1,
+          color: showValidation
+              ? (isValid ? AppTheme.incomeGreen : AppTheme.errorRed)
+              : (isDark ? Colors.white.withOpacity(0.1) : const Color(0xFFE5E7EB)),
+          width: showValidation ? 2 : 1,
         ),
       ),
       child: TextField(
         controller: _amountController,
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 18,
           fontWeight: FontWeight.w600,
-          color: AppTheme.textPrimary,
+          color: Theme.of(context).textTheme.bodyLarge!.color,
         ),
+        onChanged: (value) => setState(() {}),
         decoration: InputDecoration(
           hintText: '0.00',
           hintStyle: TextStyle(
-            color: AppTheme.textTertiary,
+            color: Theme.of(context).textTheme.bodyMedium!.color?.withOpacity(0.5),
             fontWeight: FontWeight.w600,
           ),
           prefixIcon: Padding(
@@ -312,6 +332,13 @@ class _AddTransactionSheetState extends State<AddTransactionSheet>
               ),
             ),
           ),
+          suffixIcon: showValidation
+              ? Icon(
+            isValid ? Icons.check_circle : Icons.error,
+            color: isValid ? AppTheme.incomeGreen : AppTheme.errorRed,
+            size: 22,
+          )
+              : null,
           prefixIconConstraints: const BoxConstraints(minWidth: 0),
           border: InputBorder.none,
           contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
@@ -327,6 +354,7 @@ class _AddTransactionSheetState extends State<AddTransactionSheet>
     final categories = _type == TransactionType.expense
         ? AppConstants.expenseCategories
         : AppConstants.incomeCategories;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Wrap(
       spacing: 10,
@@ -354,7 +382,11 @@ class _AddTransactionSheetState extends State<AddTransactionSheet>
                 ],
               )
                   : null,
-              color: isSelected ? null : AppTheme.backgroundLight,
+              color: isSelected
+                  ? null
+                  : isDark
+                  ? Colors.white.withOpacity(0.05)
+                  : const Color(0xFFF5F7FA),
               borderRadius: BorderRadius.circular(14),
               border: Border.all(
                 color: isSelected ? Color(category.color) : Colors.transparent,
@@ -380,7 +412,9 @@ class _AddTransactionSheetState extends State<AddTransactionSheet>
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: isSelected ? Color(category.color) : AppTheme.textSecondary,
+                    color: isSelected
+                        ? Color(category.color)
+                        : Theme.of(context).textTheme.bodyMedium!.color,
                   ),
                 ),
               ],
@@ -392,14 +426,22 @@ class _AddTransactionSheetState extends State<AddTransactionSheet>
   }
 
   Widget _buildDateSelector() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return GestureDetector(
       onTap: _selectDate,
       child: Container(
         padding: const EdgeInsets.all(18),
         decoration: BoxDecoration(
-          color: AppTheme.backgroundLight,
+          color: isDark
+              ? Colors.white.withOpacity(0.05)
+              : const Color(0xFFF5F7FA),
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFFE5E7EB)),
+          border: Border.all(
+            color: isDark
+                ? Colors.white.withOpacity(0.1)
+                : const Color(0xFFE5E7EB),
+          ),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -426,15 +468,19 @@ class _AddTransactionSheetState extends State<AddTransactionSheet>
                 const SizedBox(width: 14),
                 Text(
                   _formatDate(_selectedDate),
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
-                    color: AppTheme.textPrimary,
+                    color: Theme.of(context).textTheme.bodyLarge!.color,
                   ),
                 ),
               ],
             ),
-            Icon(Icons.chevron_right_rounded, color: AppTheme.textTertiary, size: 20),
+            Icon(
+              Icons.chevron_right_rounded,
+              color: Theme.of(context).textTheme.bodyMedium!.color?.withOpacity(0.5),
+              size: 20,
+            ),
           ],
         ),
       ),
@@ -442,26 +488,32 @@ class _AddTransactionSheetState extends State<AddTransactionSheet>
   }
 
   Widget _buildNoteField() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return Container(
       decoration: BoxDecoration(
-        color: AppTheme.backgroundLight,
+        color: isDark
+            ? Colors.white.withOpacity(0.05)
+            : const Color(0xFFF5F7FA),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: const Color(0xFFE5E7EB),
+          color: isDark
+              ? Colors.white.withOpacity(0.1)
+              : const Color(0xFFE5E7EB),
           width: 1,
         ),
       ),
       child: TextField(
         controller: _noteController,
         maxLines: 3,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 15,
-          color: AppTheme.textPrimary,
+          color: Theme.of(context).textTheme.bodyLarge!.color,
         ),
         decoration: InputDecoration(
           hintText: 'Add a note...',
           hintStyle: TextStyle(
-            color: AppTheme.textTertiary,
+            color: Theme.of(context).textTheme.bodyMedium!.color?.withOpacity(0.5),
           ),
           border: InputBorder.none,
           contentPadding: const EdgeInsets.all(18),
@@ -471,31 +523,39 @@ class _AddTransactionSheetState extends State<AddTransactionSheet>
   }
 
   Widget _buildSubmitButton() {
+    final amount = double.tryParse(_amountController.text);
+    final isValid = amount != null && amount > 0 && _selectedCategory != null;
+
     return Container(
       width: double.infinity,
       height: 58,
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
+        gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [
-            Color(0xFF00C896),
-            Color(0xFF00A878),
+          colors: isValid
+              ? [
+            const Color(0xFF00C896),
+            const Color(0xFF00A878),
+          ]
+              : [
+            Colors.grey.shade400,
+            Colors.grey.shade500,
           ],
         ),
         borderRadius: BorderRadius.circular(16),
-        boxShadow: [
+        boxShadow: isValid ? [
           BoxShadow(
             color: AppTheme.primaryGreen.withOpacity(0.4),
             blurRadius: 16,
             offset: const Offset(0, 8),
           ),
-        ],
+        ] : [],
       ),
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          onTap: _isLoading ? null : _saveTransaction,
+          onTap: (_isLoading || !isValid) ? null : _saveTransaction,
           borderRadius: BorderRadius.circular(16),
           child: Center(
             child: _isLoading
@@ -521,7 +581,6 @@ class _AddTransactionSheetState extends State<AddTransactionSheet>
       ),
     );
   }
-
   String _formatDate(DateTime date) {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
@@ -538,6 +597,8 @@ class _AddTransactionSheetState extends State<AddTransactionSheet>
   }
 
   Future<void> _selectDate() async {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     final date = await showDatePicker(
       context: context,
       initialDate: _selectedDate,
@@ -546,7 +607,13 @@ class _AddTransactionSheetState extends State<AddTransactionSheet>
       builder: (context, child) {
         return Theme(
           data: Theme.of(context).copyWith(
-            colorScheme: const ColorScheme.light(
+            colorScheme: isDark
+                ? ColorScheme.dark(
+              primary: AppTheme.primaryGreen,
+              onPrimary: Colors.white,
+              surface: Theme.of(context).cardColor,
+            )
+                : const ColorScheme.light(
               primary: AppTheme.primaryGreen,
               onPrimary: Colors.white,
               surface: Colors.white,

@@ -13,6 +13,7 @@ class FinPulseApp extends StatelessWidget {
         return MaterialApp.router(
           debugShowCheckedModeBanner: false,
 
+          // ✅ Router handles ALL navigation
           routerConfig: AppRouter.router,
 
           themeMode: themeProvider.themeMode,

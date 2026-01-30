@@ -1,12 +1,25 @@
+import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:finpulse/data/local/hive_service.dart';
+
+import 'package:finpulse/presentation/screens/onboarding/onboarding_screen.dart';
 import 'package:finpulse/presentation/screens/dashboard/dashboard_screen.dart';
 import 'package:finpulse/presentation/screens/transactions/transactions_screen.dart';
 import 'package:finpulse/presentation/screens/analytics/analytics_screen.dart';
+import 'package:finpulse/presentation/screens/budget/budget_setup_screen.dart';
 
 class AppRouter {
-  static final router = GoRouter(
+  static final GoRouter router = GoRouter(
     initialLocation: '/',
+    redirect: _handleRedirect,
     routes: [
+      /// 🔹 Onboarding
+      GoRoute(
+        path: '/onboarding',
+        builder: (context, state) => const OnboardingScreen(),
+      ),
+
+      /// 🔹 Main App
       GoRoute(
         path: '/',
         builder: (context, state) => const DashboardScreen(),
@@ -19,6 +32,30 @@ class AppRouter {
         path: '/analytics',
         builder: (context, state) => const AnalyticsScreen(),
       ),
+      GoRoute(
+        path: '/budget-setup',
+        builder: (context, state) => const BudgetSetupScreen(),
+      ),
     ],
   );
+
+  static Future<String?> _handleRedirect(
+      BuildContext context,
+      GoRouterState state,
+      ) async {
+    final bool seenOnboarding = HiveService.hasCompletedOnboarding();
+    final bool goingToOnboarding = state.uri.path == '/onboarding';
+
+    // 🚀 First launch → force onboarding
+    if (!seenOnboarding && !goingToOnboarding) {
+      return '/onboarding';
+    }
+
+    // 🔒 Block returning to onboarding after completion
+    if (seenOnboarding && goingToOnboarding) {
+      return '/';
+    }
+
+    return null;
+  }
 }
