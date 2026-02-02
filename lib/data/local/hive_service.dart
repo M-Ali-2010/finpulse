@@ -1,4 +1,4 @@
-// lib/data/local/hive_service.dart
+import 'package:flutter/material.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:finpulse/data/models/transaction.dart';
 import 'package:finpulse/data/models/budget.dart';
@@ -9,36 +9,38 @@ class HiveService {
   static const String prefsBox = 'prefs';
 
   static Future<void> init() async {
+    await Hive.initFlutter();
+
     await Hive.openBox<Transaction>(transactionsBox);
     await Hive.openBox<Budget>(budgetsBox);
     await Hive.openBox(prefsBox);
   }
 
-  static Box<Transaction> getTransactionsBox() {
-    return Hive.box<Transaction>(transactionsBox);
+  static Box<Transaction> getTransactionsBox() =>
+      Hive.box<Transaction>(transactionsBox);
+
+  static Box<Budget> getBudgetsBox() =>
+      Hive.box<Budget>(budgetsBox);
+
+  static Box getPrefsBox() => Hive.box(prefsBox);
+
+  static bool hasCompletedOnboarding() =>
+      getPrefsBox().get('has_seen_onboarding', defaultValue: false);
+
+  static Future<void> setOnboardingCompleted(bool value) =>
+      getPrefsBox().put('has_seen_onboarding', value);
+
+  static bool getSwipeHintShown() =>
+      getPrefsBox().get('swipe_hint_shown', defaultValue: false);
+
+  static Future<void> setSwipeHintShown(bool value) =>
+      getPrefsBox().put('swipe_hint_shown', value);
+
+  static ThemeMode getThemeMode() {
+    final themeString = getPrefsBox().get('theme_mode', defaultValue: 'light');
+    return themeString == 'dark' ? ThemeMode.dark : ThemeMode.light;
   }
 
-  static Box<Budget> getBudgetsBox() {
-    return Hive.box<Budget>(budgetsBox);
-  }
-
-  static bool hasCompletedOnboarding() {
-    return getPrefsBox().get('has_seen_onboarding', defaultValue: false);
-  }
-
-  static Future<void> setOnboardingCompleted(bool value) async {
-    await getPrefsBox().put('has_seen_onboarding', value);
-  }
-
-  static Box getPrefsBox() {
-    return Hive.box(prefsBox);
-  }
-
-  static bool getSwipeHintShown() {
-    return getPrefsBox().get('swipe_hint_shown', defaultValue: false);
-  }
-
-  static Future<void> setSwipeHintShown(bool value) async {
-    await getPrefsBox().put('swipe_hint_shown', value);
-  }
+  static Future<void> setThemeMode(ThemeMode mode) =>
+      getPrefsBox().put('theme_mode', mode == ThemeMode.dark ? 'dark' : 'light');
 }

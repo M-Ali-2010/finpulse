@@ -7,19 +7,17 @@ import 'package:finpulse/presentation/screens/dashboard/dashboard_screen.dart';
 import 'package:finpulse/presentation/screens/transactions/transactions_screen.dart';
 import 'package:finpulse/presentation/screens/analytics/analytics_screen.dart';
 import 'package:finpulse/presentation/screens/budget/budget_setup_screen.dart';
+import 'package:finpulse/presentation/screens/settings/settings_screen.dart';
 
 class AppRouter {
   static final GoRouter router = GoRouter(
     initialLocation: '/',
     redirect: _handleRedirect,
     routes: [
-      /// 🔹 Onboarding
       GoRoute(
         path: '/onboarding',
         builder: (context, state) => const OnboardingScreen(),
       ),
-
-      /// 🔹 Main App
       GoRoute(
         path: '/',
         builder: (context, state) => const DashboardScreen(),
@@ -36,6 +34,10 @@ class AppRouter {
         path: '/budget-setup',
         builder: (context, state) => const BudgetSetupScreen(),
       ),
+      GoRoute(
+        path: '/settings',
+        builder: (context, state) => const SettingsScreen(),
+      ),
     ],
   );
 
@@ -46,12 +48,10 @@ class AppRouter {
     final bool seenOnboarding = HiveService.hasCompletedOnboarding();
     final bool goingToOnboarding = state.uri.path == '/onboarding';
 
-    // 🚀 First launch → force onboarding
     if (!seenOnboarding && !goingToOnboarding) {
       return '/onboarding';
     }
 
-    // 🔒 Block returning to onboarding after completion
     if (seenOnboarding && goingToOnboarding) {
       return '/';
     }

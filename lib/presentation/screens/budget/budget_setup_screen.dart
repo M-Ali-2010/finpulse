@@ -1,7 +1,7 @@
-// lib/presentation/screens/budget/budget_setup_screen.dart
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
 import 'package:finpulse/providers/budget_provider.dart';
 import 'package:finpulse/providers/transaction_provider.dart';
@@ -9,6 +9,7 @@ import 'package:finpulse/data/models/budget.dart';
 import 'package:finpulse/core/theme/app_theme.dart';
 import 'package:finpulse/core/constants/app_constants.dart';
 import 'package:finpulse/core/utils/format_utils.dart';
+import 'package:finpulse/presentation/screens/dashboard/widgets/finpulse_loader.dart';
 
 class BudgetSetupScreen extends StatefulWidget {
   const BudgetSetupScreen({super.key});
@@ -50,6 +51,23 @@ class _BudgetSetupScreenState extends State<BudgetSetupScreen> {
     super.dispose();
   }
 
+  Future<void> _handleRefresh() async {
+    HapticFeedback.lightImpact();
+    try {
+      await context.read<BudgetProvider>().loadBudgets();
+      await context.read<TransactionProvider>().loadTransactions();
+      HapticFeedback.lightImpact();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to refresh data'),
+          backgroundColor: AppTheme.errorRed,
+        ),
+      );
+    }
+  }
+
   Future<void> _saveBudgets() async {
     setState(() => _isSaving = true);
     HapticFeedback.mediumImpact();
@@ -85,43 +103,120 @@ class _BudgetSetupScreenState extends State<BudgetSetupScreen> {
         }
       }
 
-      if (mounted) {
-        Navigator.pop(context);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Text(
-              'Budgets saved successfully!',
-              style: TextStyle(fontWeight: FontWeight.w600),
-            ),
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: AppTheme.primaryGreen,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-            margin: const EdgeInsets.all(20),
+      if (!mounted) return;
+
+      context.pop();
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text(
+            'Budgets saved successfully!',
+            style: TextStyle(fontWeight: FontWeight.w600),
           ),
-        );
-      }
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: AppTheme.primaryGreen,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          margin: const EdgeInsets.all(20),
+        ),
+      );
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Text(
-              'Failed to save budgets',
-              style: TextStyle(fontWeight: FontWeight.w600),
-            ),
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: AppTheme.errorRed,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-            margin: const EdgeInsets.all(20),
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text(
+            'Failed to save budgets',
+            style: TextStyle(fontWeight: FontWeight.w600),
           ),
-        );
-      }
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: AppTheme.errorRed,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          margin: const EdgeInsets.all(20),
+        ),
+      );
     } finally {
       if (mounted) {
         setState(() => _isSaving = false);
+      }
+    }
+  }
+
+  Future<void> _deleteBudget(String categoryId) async {
+    HapticFeedback.mediumImpact();
+
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: Theme.of(context).cardColor,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Row(
+          children: [
+            Icon(Icons.delete_outline, color: AppTheme.errorRed),
+            const SizedBox(width: 12),
+            Text(
+              'Delete Budget',
+              style: TextStyle(
+                color: Theme.of(context).textTheme.bodyLarge!.color,
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+        content: Text(
+          'Remove budget limit for this category?',
+          style: TextStyle(
+            color: Theme.of(context).textTheme.bodyMedium!.color,
+            height: 1.5,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.errorRed,
+            ),
+            child: Text('Delete'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm == true) {
+      final budgetProvider = context.read<BudgetProvider>();
+      final budget = budgetProvider.getBudgetForCategory(categoryId);
+
+      if (budget != null) {
+        try {
+          await budgetProvider.deleteBudget(budget.id);
+          _controllers[categoryId]?.clear();
+
+          if (!mounted) return;
+
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Budget deleted'),
+              backgroundColor: AppTheme.primaryGreen,
+            ),
+          );
+        } catch (e) {
+          if (!mounted) return;
+
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Failed to delete budget'),
+              backgroundColor: AppTheme.errorRed,
+            ),
+          );
+        }
       }
     }
   }
@@ -134,7 +229,9 @@ class _BudgetSetupScreenState extends State<BudgetSetupScreen> {
         leading: Padding(
           padding: const EdgeInsets.only(left: 12),
           child: GestureDetector(
-            onTap: () => Navigator.pop(context),
+            onTap: () {
+              context.go('/analytics');
+            },
             child: Container(
               height: 40,
               width: 40,
@@ -167,43 +264,63 @@ class _BudgetSetupScreenState extends State<BudgetSetupScreen> {
       body: Column(
         children: [
           Expanded(
-            child: Consumer<TransactionProvider>(
-              builder: (context, txProvider, _) {
-                final categorySpending = txProvider.categorySpending;
-
-                return ListView(
-                  padding: const EdgeInsets.all(24),
-                  children: [
-                    Text(
-                      'Set Monthly Limits',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                        color: Theme.of(context).textTheme.bodyLarge!.color,
-                        letterSpacing: -0.3,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Control your spending by setting budgets for each category',
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: Theme.of(context).textTheme.bodyMedium!.color,
-                        height: 1.5,
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-                    ...AppConstants.expenseCategories.map((category) {
-                      final spent = categorySpending[category.id] ?? 0.0;
-                      return _buildBudgetField(
-                        context,
-                        category,
-                        spent,
+            child: RefreshIndicator(
+              onRefresh: _handleRefresh,
+              color: AppTheme.primaryGreen,
+              child: Consumer2<TransactionProvider, BudgetProvider>(
+                builder: (context, txProvider, budgetProvider, _) {
+                  if (txProvider.errorMessage != null) {
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text(txProvider.errorMessage!)),
                       );
-                    }),
-                  ],
-                );
-              },
+                      txProvider.clearError();
+                    });
+                  }
+                  if (budgetProvider.errorMessage != null) {
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text(budgetProvider.errorMessage!)),
+                      );
+                      budgetProvider.clearError();
+                    });
+                  }
+                  final categorySpending = txProvider.categorySpending;
+
+                  return ListView(
+                    padding: const EdgeInsets.all(24),
+                    children: [
+                      Text(
+                        'Set Monthly Limits',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          color: Theme.of(context).textTheme.bodyLarge!.color,
+                          letterSpacing: -0.3,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Control your spending by setting budgets for each category',
+                        style: TextStyle(
+                          fontSize: 14,
+                          color: Theme.of(context).textTheme.bodyMedium!.color,
+                          height: 1.5,
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+                      ...AppConstants.expenseCategories.map((category) {
+                        final spent = categorySpending[category.id] ?? 0.0;
+                        return _buildBudgetField(
+                          context,
+                          category,
+                          spent,
+                        );
+                      }),
+                    ],
+                  );
+                },
+              ),
             ),
           ),
           Container(
@@ -235,13 +352,9 @@ class _BudgetSetupScreenState extends State<BudgetSetupScreen> {
                     disabledBackgroundColor: Colors.grey,
                   ),
                   child: _isSaving
-                      ? const SizedBox(
-                    height: 24,
-                    width: 24,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2.5,
-                      color: Colors.white,
-                    ),
+                      ? const FinPulseLoader(
+                    size: 20,
+                    color: Colors.white,
                   )
                       : const Text(
                     'Save Budgets',
@@ -266,6 +379,7 @@ class _BudgetSetupScreenState extends State<BudgetSetupScreen> {
       double currentSpent,
       ) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final hasValue = _controllers[category.id]!.text.isNotEmpty;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
@@ -332,6 +446,14 @@ class _BudgetSetupScreenState extends State<BudgetSetupScreen> {
                   ],
                 ),
               ),
+              if (hasValue)
+                IconButton(
+                  icon: Icon(
+                    Icons.delete_outline,
+                    color: AppTheme.errorRed,
+                  ),
+                  onPressed: () => _deleteBudget(category.id),
+                ),
             ],
           ),
           const SizedBox(height: 16),
@@ -356,6 +478,10 @@ class _BudgetSetupScreenState extends State<BudgetSetupScreen> {
                 fontWeight: FontWeight.w600,
                 color: Theme.of(context).textTheme.bodyLarge!.color,
               ),
+              onChanged: (value) {
+                HapticFeedback.selectionClick();
+                setState(() {});
+              },
               decoration: InputDecoration(
                 hintText: 'Set monthly limit',
                 hintStyle: TextStyle(

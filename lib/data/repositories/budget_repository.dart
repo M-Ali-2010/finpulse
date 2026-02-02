@@ -1,4 +1,3 @@
-// lib/data/repositories/budget_repository.dart
 import 'package:finpulse/data/models/budget.dart';
 import 'package:finpulse/data/local/hive_service.dart';
 
@@ -16,6 +15,14 @@ class BudgetRepository {
   Future<void> updateBudget(Budget budget) async {
     final box = HiveService.getBudgetsBox();
     await box.put(budget.id, budget);
+  }
+
+  Future<void> replaceAllBudgets(List<Budget> budgets) async {
+    final box = HiveService.getBudgetsBox();
+    await box.clear();
+    for (final b in budgets) {
+      await box.put(b.id, b);
+    }
   }
 
   Future<void> deleteBudget(String id) async {

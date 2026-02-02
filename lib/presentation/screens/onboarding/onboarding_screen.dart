@@ -54,19 +54,20 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     return Scaffold(
       body: Stack(
         children: [
-          /// 🌌 BACKGROUND IMAGE
-          Positioned.fill(
-            child: Image.asset(
-              'assets/'
-                  'onboarding_bg.png',
-              fit: BoxFit.cover,
-            ),
-          ),
-
-          /// затемнение
+          /// 🌌 BACKGROUND GRADIENT FALLBACK
           Positioned.fill(
             child: Container(
-              color: Colors.black.withOpacity(0.55),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    const Color(0xFF0F172A),
+                    const Color(0xFF1E293B),
+                    const Color(0xFF334155),
+                  ],
+                ),
+              ),
             ),
           ),
 

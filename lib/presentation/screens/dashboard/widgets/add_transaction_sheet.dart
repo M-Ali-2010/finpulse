@@ -5,6 +5,7 @@ import 'package:finpulse/providers/transaction_provider.dart';
 import 'package:finpulse/data/models/transaction.dart';
 import 'package:finpulse/core/theme/app_theme.dart';
 import 'package:finpulse/core/constants/app_constants.dart';
+import 'package:finpulse/presentation/screens/dashboard/widgets/finpulse_loader.dart';
 import 'package:uuid/uuid.dart';
 
 class AddTransactionSheet extends StatefulWidget {
@@ -559,13 +560,9 @@ class _AddTransactionSheetState extends State<AddTransactionSheet>
           borderRadius: BorderRadius.circular(16),
           child: Center(
             child: _isLoading
-                ? const SizedBox(
-              height: 24,
-              width: 24,
-              child: CircularProgressIndicator(
-                strokeWidth: 2.5,
-                color: Colors.white,
-              ),
+                ? const FinPulseLoader(
+              size: 24,
+              color: Colors.white,
             )
                 : Text(
               widget.transaction == null ? 'Add Transaction' : 'Save Changes',

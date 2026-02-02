@@ -1,7 +1,7 @@
 // lib/domain/services/transaction_service.dart
+import 'package:flutter/foundation.dart';
 import 'package:finpulse/data/models/transaction.dart';
 import 'package:finpulse/data/repositories/transaction_repository.dart';
-import 'package:flutter/cupertino.dart';
 
 class TransactionService {
   final TransactionRepository _repository;
@@ -13,8 +13,10 @@ class TransactionService {
       _validateTransaction(transaction);
       await _repository.addTransaction(transaction);
     } catch (e) {
-      debugPrint('Add transaction error: $e');
-      rethrow; // чтобы UI мог показать ошибку
+      if (kDebugMode) {
+        debugPrint('Add transaction error: $e');
+      }
+      rethrow;
     }
   }
 

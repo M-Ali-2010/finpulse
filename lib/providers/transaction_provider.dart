@@ -9,22 +9,31 @@ class TransactionProvider extends ChangeNotifier {
   bool _isLoading = false;
   String? _errorMessage;
 
-  // Cache
+  // Cache fields
   double? _cachedTotalBalance;
   double? _cachedTotalIncome;
   double? _cachedTotalExpense;
   Map<String, double>? _cachedCategorySpending;
+  Map<String, double>? _cachedMonthlyCategorySpending;
+  double? _cachedMonthlyIncome;
+  double? _cachedMonthlyExpenses;
+  double? _cachedMonthlyBalance;
 
   TransactionProvider(this._service) {
     loadTransactions();
   }
 
-  List<Transaction> get transactions => _transactions;
+  // ─── Getters ────────────────────────────────────────────────────────────────
+
+  List<Transaction> get transactions => List.unmodifiable(_transactions);
+
   bool get isLoading => _isLoading;
+
   String? get errorMessage => _errorMessage;
 
+  // All-time totals (cached)
   double get totalBalance {
-    _cachedTotalBalance ??= (totalIncome - totalExpense);
+    _cachedTotalBalance ??= totalIncome - totalExpense;
     return _cachedTotalBalance!;
   }
 
@@ -42,27 +51,26 @@ class TransactionProvider extends ChangeNotifier {
     return _cachedTotalExpense!;
   }
 
+  // Recent transactions (last 10)
   List<Transaction> get recentTransactions {
-    final sorted = [..._transactions]..sort((a, b) => b.date.compareTo(a.date));
+    final sorted = List<Transaction>.from(_transactions)
+      ..sort((a, b) => b.date.compareTo(a.date));
     return sorted.take(10).toList();
   }
 
+  // All-time category spending (cached)
   Map<String, double> get categorySpending {
-    if (_cachedCategorySpending != null) return _cachedCategorySpending!;
+    if (_cachedCategorySpending != null) {
+      return Map.unmodifiable(_cachedCategorySpending!);
+    }
 
     final Map<String, double> spending = {};
-    final now = DateTime.now();
-    final startOfMonth = DateTime(now.year, now.month, 1);
-
-    for (var transaction in _transactions) {
-      final isThisMonth = transaction.date.isAfter(startOfMonth) ||
-          transaction.date.isAtSameMomentAs(startOfMonth);
-
-      if (transaction.type == TransactionType.expense && isThisMonth) {
+    for (var t in _transactions) {
+      if (t.type == TransactionType.expense) {
         spending.update(
-          transaction.category,
-              (value) => value + transaction.amount,
-          ifAbsent: () => transaction.amount,
+          t.category,
+              (value) => value + t.amount,
+          ifAbsent: () => t.amount,
         );
       }
     }
@@ -71,22 +79,88 @@ class TransactionProvider extends ChangeNotifier {
     return _cachedCategorySpending!;
   }
 
-  List<Transaction> getTransactionsPage(int page, {int pageSize = 50}) {
-    final start = page * pageSize;
-    final end = start + pageSize;
-    if (start >= _transactions.length) return [];
-    return _transactions.sublist(
-      start,
-      end > _transactions.length ? _transactions.length : end,
-    );
+  // ─── Monthly Getters ────────────────────────────────────────────────────────
+
+  DateTime get _startOfCurrentMonth {
+    final now = DateTime.now();
+    return DateTime(now.year, now.month, 1);
   }
+
+  List<Transaction> get monthlyTransactions {
+    final start = _startOfCurrentMonth;
+    return _transactions.where((t) => !t.date.isBefore(start)).toList();
+  }
+
+  double get monthlyIncome {
+    _cachedMonthlyIncome ??= monthlyTransactions
+        .where((t) => t.type == TransactionType.income)
+        .fold<double>(0.0, (sum, t) => sum + t.amount);
+    return _cachedMonthlyIncome!;
+  }
+
+  double get monthlyExpenses {
+    _cachedMonthlyExpenses ??= monthlyTransactions
+        .where((t) => t.type == TransactionType.expense)
+        .fold<double>(0.0, (sum, t) => sum + t.amount);
+    return _cachedMonthlyExpenses!;
+  }
+
+  double get monthlyBalance {
+    _cachedMonthlyBalance ??= monthlyIncome - monthlyExpenses;
+    return _cachedMonthlyBalance!;
+  }
+
+  Map<String, double> get monthlyCategorySpending {
+    if (_cachedMonthlyCategorySpending != null) {
+      return Map.unmodifiable(_cachedMonthlyCategorySpending!);
+    }
+
+    final Map<String, double> spending = {};
+    final start = _startOfCurrentMonth;
+
+    for (var t in _transactions) {
+      if (t.type == TransactionType.expense && !t.date.isBefore(start)) {
+        spending.update(
+          t.category,
+              (value) => value + t.amount,
+          ifAbsent: () => t.amount,
+        );
+      }
+    }
+
+    _cachedMonthlyCategorySpending = Map.unmodifiable(spending);
+    return _cachedMonthlyCategorySpending!;
+  }
+
+  // Daily expenses grouped by day (for trend charts)
+  Map<DateTime, double> get dailyExpensesThisMonth {
+    final map = <DateTime, double>{};
+    final start = _startOfCurrentMonth;
+
+    for (var t in monthlyTransactions) {
+      if (t.type == TransactionType.expense) {
+        final day = DateTime(t.date.year, t.date.month, t.date.day);
+        map.update(day, (value) => value + t.amount, ifAbsent: () => t.amount);
+      }
+    }
+
+    return map;
+  }
+
+  // ─── Cache Management ───────────────────────────────────────────────────────
 
   void _invalidateCache() {
     _cachedTotalBalance = null;
     _cachedTotalIncome = null;
     _cachedTotalExpense = null;
     _cachedCategorySpending = null;
+    _cachedMonthlyIncome = null;
+    _cachedMonthlyExpenses = null;
+    _cachedMonthlyBalance = null;
+    _cachedMonthlyCategorySpending = null;
   }
+
+  // ─── CRUD Operations ────────────────────────────────────────────────────────
 
   Future<void> loadTransactions() async {
     try {
@@ -97,7 +171,10 @@ class TransactionProvider extends ChangeNotifier {
       _transactions = await _service.getAllTransactions();
       _invalidateCache();
     } catch (e) {
-      _errorMessage = 'Failed to load transactions';
+      _errorMessage = 'Failed to load transactions: $e';
+      if (kDebugMode) {
+        debugPrint('Load transactions error: $e');
+      }
     } finally {
       _isLoading = false;
       notifyListeners();
@@ -111,11 +188,12 @@ class TransactionProvider extends ChangeNotifier {
       notifyListeners();
 
       await _service.addTransaction(transaction);
-      await loadTransactions();
+      await loadTransactions(); // reload to keep UI in sync
     } catch (e) {
       _errorMessage = 'Failed to add transaction';
       _isLoading = false;
       notifyListeners();
+      rethrow;
     }
   }
 
@@ -131,6 +209,7 @@ class TransactionProvider extends ChangeNotifier {
       _errorMessage = 'Failed to update transaction';
       _isLoading = false;
       notifyListeners();
+      rethrow;
     }
   }
 
@@ -146,6 +225,7 @@ class TransactionProvider extends ChangeNotifier {
       _errorMessage = 'Failed to delete transaction';
       _isLoading = false;
       notifyListeners();
+      rethrow;
     }
   }
 

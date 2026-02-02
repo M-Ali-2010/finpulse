@@ -1,15 +1,16 @@
-// lib/presentation/screens/transactions/transactions_screen.dart
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:go_router/go_router.dart';
 import 'package:finpulse/providers/transaction_provider.dart';
 import 'package:finpulse/data/models/transaction.dart';
 import 'package:finpulse/core/theme/app_theme.dart';
 import 'package:finpulse/core/utils/format_utils.dart';
 import 'package:finpulse/core/constants/app_constants.dart';
 import 'package:finpulse/core/constants/app_strings.dart';
+import 'package:finpulse/presentation/screens/dashboard/widgets/finpulse_loader.dart';
 import 'package:finpulse/presentation/screens/dashboard/widgets/add_transaction_sheet.dart';
-import 'package:finpulse/presentation/screens/dashboard/dashboard_screen.dart';
 import 'package:finpulse/data/local/hive_service.dart';
 
 enum TxFilter { all, income, expense }
@@ -34,10 +35,15 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
 
   Future<void> _checkSwipeHint() async {
     final shown = HiveService.getSwipeHintShown();
-    if (!shown) {
+    if (!shown && mounted) {
       setState(() => _showSwipeHint = true);
+
       await Future.delayed(const Duration(seconds: 3));
+
+      if (!mounted) return;
       setState(() => _showSwipeHint = false);
+
+      if (!mounted) return;
       await HiveService.setSwipeHintShown(true);
     }
   }
@@ -51,10 +57,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
           padding: const EdgeInsets.only(left: 12),
           child: GestureDetector(
             onTap: () {
-              Navigator.of(context).pushAndRemoveUntil(
-                MaterialPageRoute(builder: (_) => const DashboardScreen()),
-                    (route) => false,
-              );
+              context.go('/');
             },
             child: Container(
               height: 40,
@@ -92,6 +95,21 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
           Expanded(
             child: Consumer<TransactionProvider>(
               builder: (context, provider, _) {
+                if (provider.errorMessage != null) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(provider.errorMessage!)),
+                    );
+                    provider.clearError();
+                  });
+                }
+
+                if (provider.isLoading) {
+                  return const Center(
+                    child: FinPulseLoader(size: 32),
+                  );
+                }
+
                 var txs = provider.transactions;
                 if (_filter == TxFilter.income) {
                   txs = txs.where((t) => t.type == TransactionType.income).toList();
@@ -207,8 +225,10 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
           confirmDismiss: (_) async => true,
           onDismissed: (_) async {
             final deleted = t;
-            await provider.deleteTransaction(t.id);
-            if (mounted) {
+            try {
+              await provider.deleteTransaction(t.id);
+              if (!mounted) return;
+
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
                   content: Text(AppStrings.transactionDeleted),
@@ -218,55 +238,73 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                   ),
                 ),
               );
+            } catch (e) {
+              if (!mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: const Text('Failed to delete transaction'),
+                  backgroundColor: AppTheme.errorRed,
+                ),
+              );
             }
           },
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 250),
-            margin: const EdgeInsets.only(bottom: 12),
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Theme.of(context).cardColor,
-              borderRadius: BorderRadius.circular(16),
-              boxShadow: [
-                BoxShadow(
-                    color: Theme.of(context).shadowColor.withOpacity(0.08),
-                    blurRadius: 10,
-                    offset: const Offset(0, 4))
-              ],
-            ),
-            child: Row(
-              children: [
-                CircleAvatar(
-                  radius: 24,
-                  backgroundColor: Color(category.color).withOpacity(0.15),
-                  child: Text(category.icon, style: const TextStyle(fontSize: 22)),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(t.note ?? category.name,
-                          style: TextStyle(
-                              fontWeight: FontWeight.w600,
-                              fontSize: 15,
-                              color: Theme.of(context).textTheme.bodyLarge!.color)),
-                      const SizedBox(height: 4),
-                      Text(category.name,
-                          style: TextStyle(
-                              fontSize: 12,
-                              color: Theme.of(context).textTheme.bodyMedium!.color)),
-                    ],
+          child: GestureDetector(
+            onTap: () {
+              HapticFeedback.lightImpact();
+              showModalBottomSheet(
+                context: context,
+                isScrollControlled: true,
+                backgroundColor: Colors.transparent,
+                builder: (context) => AddTransactionSheet(transaction: t),
+              );
+            },
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 250),
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: Theme.of(context).cardColor,
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: [
+                  BoxShadow(
+                      color: Theme.of(context).shadowColor.withOpacity(0.08),
+                      blurRadius: 10,
+                      offset: const Offset(0, 4))
+                ],
+              ),
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    radius: 24,
+                    backgroundColor: Color(category.color).withOpacity(0.15),
+                    child: Text(category.icon, style: const TextStyle(fontSize: 22)),
                   ),
-                ),
-                Text(
-                  '${isExpense ? '-' : '+'}${FormatUtils.formatCurrency(t.amount)}',
-                  style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      color:
-                      isExpense ? AppTheme.errorRed : AppTheme.incomeGreen),
-                )
-              ],
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(t.note ?? category.name,
+                            style: TextStyle(
+                                fontWeight: FontWeight.w600,
+                                fontSize: 15,
+                                color: Theme.of(context).textTheme.bodyLarge!.color)),
+                        const SizedBox(height: 4),
+                        Text(category.name,
+                            style: TextStyle(
+                                fontSize: 12,
+                                color: Theme.of(context).textTheme.bodyMedium!.color)),
+                      ],
+                    ),
+                  ),
+                  Text(
+                    '${isExpense ? '-' : '+'}${FormatUtils.formatCurrency(t.amount)}',
+                    style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: isExpense ? AppTheme.errorRed : AppTheme.incomeGreen),
+                  )
+                ],
+              ),
             ),
           ),
         ),
